@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2000, 2018 IBM Corporation and others.
+ * Copyright (c) 2000, 2026 IBM Corporation and others.
  *
  * This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License 2.0
@@ -225,24 +225,26 @@ class AddJarFileToIndex extends BinaryContainer {
 					indexPath = indexLocation.getIndexPath();
 				}
 				boolean hasModuleInfoClass = false;
-				for (Enumeration<? extends ZipEntry> e = zip.entries(); e.hasMoreElements();) {
-					if (this.isCancelled) {
-						if (JobManager.VERBOSE)
-							trace("-> indexing of " + zip.getName() + " has been cancelled"); //$NON-NLS-1$ //$NON-NLS-2$
-						return false;
-					}
+				try (ClassFileIndexingQueue classFiles = ClassFileIndexingQueue.forLibrary(this.manager, participant, index, indexPath)) {
+					for (Enumeration<? extends ZipEntry> e = zip.entries(); e.hasMoreElements();) {
+						if (this.isCancelled) {
+							if (JobManager.VERBOSE)
+								trace("-> indexing of " + zip.getName() + " has been cancelled"); //$NON-NLS-1$ //$NON-NLS-2$
+							return false;
+						}
 
-					// iterate each entry to index it
-					ZipEntry ze = e.nextElement();
-					String zipEntryName = ze.getName();
-					if (Util.isClassFileName(zipEntryName) &&
-							isValidPackageNameForClassOrisModule(zipEntryName)) {
-						hasModuleInfoClass |= zipEntryName.contains(TypeConstants.MODULE_INFO_NAME_STRING);
-						// index only classes coming from valid packages - https://bugs.eclipse.org/bugs/show_bug.cgi?id=293861
-						final byte[] classFileBytes = org.eclipse.jdt.internal.compiler.util.Util.getZipEntryByteContent(ze, zip);
-						JavaSearchDocument entryDocument = new JavaSearchDocument(ze, zipFilePath, classFileBytes, participant);
-						this.manager.indexDocument(entryDocument, participant, index, indexPath);
+						// iterate each entry to index it
+						ZipEntry ze = e.nextElement();
+						String zipEntryName = ze.getName();
+						if (Util.isClassFileName(zipEntryName) &&
+								isValidPackageNameForClassOrisModule(zipEntryName)) {
+							hasModuleInfoClass |= zipEntryName.contains(TypeConstants.MODULE_INFO_NAME_STRING);
+							// index only classes coming from valid packages - https://bugs.eclipse.org/bugs/show_bug.cgi?id=293861
+							final byte[] classFileBytes = org.eclipse.jdt.internal.compiler.util.Util.getZipEntryByteContent(ze, zip);
+							classFiles.add(zipFilePath + IJavaSearchScope.JAR_FILE_ENTRY_SEPARATOR + zipEntryName, classFileBytes);
+						}
 					}
+					classFiles.finish();
 				}
 				if (!hasModuleInfoClass) {
 					String s;
